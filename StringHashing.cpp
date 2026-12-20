@@ -1,245 +1,164 @@
-/**************************** STRING HASHING ******************************/
-
 /*
- * Polynomial String Hashing (with Double Hashing for collision resistance)
+ * ============================================================
+ *  String Hashing Add-on for the CP Template
+ * ============================================================
+ *  WHAT IT IS
+ *    Turns any substring into a pair of numbers (its "hash") in O(1),
+ *    after O(n) preprocessing. If two substrings have the same hash,
+ *    they are (almost certainly) equal. Comparing two substrings
+ *    normally takes O(length); with hashing it's O(1).
  *
- *  - Precomputes powers of a base (31) modulo large primes.
- *  - Supports O(1) substring hash queries using prefix hashes.
- *  - Uses modular inverses so substring hashes are position-independent.
+ *    Used for: checking whether two substrings are equal, counting distinct
+ *    substrings, finding a pattern in a text (like KMP), palindrome checks,
+ *    and binary search on the longest common substring.
  *
- *  Key idea: 
- *    hash(s[l..r]) = (prefix[r] - prefix[l-1]) * invBase^l
+ *  WHERE TO PUT IT
+ *    Copy-paste this whole block into template.cpp, right AFTER:
+ *        const ll maxN = 1e6 + 5;
+ *    (If you also use the math add-on, the order between the two doesn't matter.)
+ *    It needs ll, pl, vl, rep and customHash from the main template.
+ *    It does NOT need the math add-on.
  *
- *  Example usage:
- *    Hashing hs("abacaba");
- *    auto h1 = hs.substringHashPair(0, 2); // hash of "aba"
- *    auto h2 = hs.substringHashPair(4, 6); // hash of "aba"
- *    if(h1 == h2) -> substrings are equal
+ *  HOW TO USE IT
+ *    Hashing hs(str);                         // O(n) preprocessing
+ *    hs.get(l, r)        -> pair hash of str[l..r]   (0-indexed, both ends included)
+ *    hs.key(l, r)        -> the same hash packed into ONE ll
+ *                           (works directly with set<ll>, usl, uml, sort, ...)
+ *    hs.full()           -> hash of the whole string
  *
- *  Supports:
- *    - substringHashVec(l, r): returns hash as vector<ll> (for N primes)
- *    - substringHashPair(l, r): optimized pair<ll,ll> (for 2 primes)
+ *    Example:
+ *      Hashing hs("abacaba");
+ *      hs.get(0, 2) == hs.get(4, 6)   -> true   ("aba" == "aba")
+ *      hs.get(0, 1) == hs.get(1, 2)   -> false  ("ab" != "ba")
+ *
+ *    Comparing substrings of TWO DIFFERENT strings also works:
+ *      Hashing a("hello"), b("yellow");
+ *      a.get(1, 4) == b.get(1, 4)     -> true   ("ello" == "ello")
+ *
+ *  HOW IT WORKS (short version)
+ *    A string is treated like a number written in base B:
+ *        hash("abc") = 'a'*B^2 + 'b'*B + 'c'   (mod a big prime)
+ *    Prefix hashes h[i] = hash of the first i characters, so:
+ *        hash(str[l..r]) = h[r+1] - h[l] * B^(r-l+1)
+ *    Two different primes are used (double hashing), so a false
+ *    "equal" happens with probability about 1 in 10^18.
+ *
+ *  WHY A RANDOM BASE?
+ *    With a fixed base (like 31), people can build strings that collide
+ *    on purpose (anti-hash tests on Codeforces). A random base chosen when
+ *    the program starts makes that impossible. The base is shared by every
+ *    Hashing object, so hashes of different strings can still be compared.
+ *
+ *    Works for ANY characters: lowercase, uppercase, digits, symbols.
+ * ============================================================
  */
+
+/**************************** STRING HASHING ******************************/
+ll randomBase(ll mod)
+{
+    static mt19937_64 rng(chrono::steady_clock::now().time_since_epoch().count());
+    // Base must be bigger than every character value (up to 256), otherwise
+    // different strings can easily get the same hash
+    return uniform_int_distribution<ll>(1000, mod - 2)(rng);
+}
 
 struct Hashing
 {
-  string str;   // the input string
-  ll n;         // length of string
-  const ll base = 31; // base for polynomial hashing (common choice: 31 or 131)
-  
-  // Two large primes for double hashing (reduces probability of collisions)
-  vl hashPrimes = {1000000009, 100000007};
-  
-  // Precomputed values:
-  vvl hashValues;         // prefix hashes for each prime
-  vvl powersOfBase;       // base^i % prime
-  vvl inversePowersOfBase;// modular inverses of base^i % prime
+    static constexpr ll M1 = 1000000007, M2 = 1000000009;   // Two big primes
+    inline static const ll B1 = randomBase(M1), B2 = randomBase(M2);
 
-  // Constructor: preprocess everything in O(n * primes)
-  Hashing(string a)
-  {
-    str = a;
-    n = str.length();
-    ll primes = (ll)hashPrimes.size();
+    ll n;
+    vl h1, h2;   // h[i]  = hash of the first i characters
+    vl p1, p2;   // p[i]  = B^i % M
 
-    // allocate memory
-    hashValues.resize(primes);
-    powersOfBase.resize(primes);
-    inversePowersOfBase.resize(primes);
-
-    // Precompute base powers and inverse base powers
-    rep(i, 0, primes)
+    Hashing(const string &str) : n(str.size()), h1(n + 1, 0), h2(n + 1, 0), p1(n + 1, 1), p2(n + 1, 1)
     {
-      powersOfBase[i].resize(n + 1);
-      inversePowersOfBase[i].resize(n + 1);
-      powersOfBase[i][0] = 1;
-
-      // base^j % prime
-      rep(j, 1, n + 1)
-        powersOfBase[i][j] = (base * powersOfBase[i][j - 1]) % hashPrimes[i];
-
-      // inverse of base^j % prime (using Fermat's Little Theorem)
-      inversePowersOfBase[i][n] = mminvprime(powersOfBase[i][n], hashPrimes[i]);
-      rrep(j, 0, n - 1)
-        inversePowersOfBase[i][j] = mulMod(inversePowersOfBase[i][j + 1], base, hashPrimes[i]);
+        rep(i, 0, n)
+        {
+            ll c = (unsigned char)str[i] + 1;   // Character value in [1, 256]; never 0, so "a" != "\0a"
+            h1[i + 1] = (h1[i] * B1 + c) % M1;
+            h2[i + 1] = (h2[i] * B2 + c) % M2;
+            p1[i + 1] = p1[i] * B1 % M1;
+            p2[i + 1] = p2[i] * B2 % M2;
+        }
     }
 
-    // Precompute prefix hashes
-    rep(i, 0, primes)
+    // Hash of str[l..r], 0-indexed, both ends included
+    pl get(ll l, ll r) const
     {
-      hashValues[i].resize(n);
-      rep(j, 0, n)
-      {
-        // Map character to number: 'a' -> 1, 'b' -> 2, ...
-        // You can change this mapping for wider char sets
-        hashValues[i][j] = ((str[j] - 'a' + 1LL) * powersOfBase[i][j]) % hashPrimes[i];
-
-        // build prefix sum
-        hashValues[i][j] = (hashValues[i][j] + (j > 0 ? hashValues[i][j - 1] : 0LL)) % hashPrimes[i];
-      }
+        ll x = (h1[r + 1] - h1[l] * p1[r - l + 1]) % M1;
+        ll y = (h2[r + 1] - h2[l] * p2[r - l + 1]) % M2;
+        if (x < 0) x += M1;
+        if (y < 0) y += M2;
+        return {x, y};
     }
-  }
 
-  // Get substring hash [l, r] as vector (supports arbitrary number of primes)
-  vl substringHashVec(ll l, ll r)
-  {
-    vl hash(hashPrimes.size());
-    rep(i, 0, hashPrimes.size())
+    // Same hash packed into one number (< 1.1e18, fits in ll)
+    ll key(ll l, ll r) const
     {
-      ll val1 = hashValues[i][r];
-      ll val2 = (l > 0 ? hashValues[i][l - 1] : 0LL);
-
-      // Normalize with inverse power so that hash is position-independent
-      hash[i] = mulMod(subMod(val1, val2, hashPrimes[i]), inversePowersOfBase[i][l], hashPrimes[i]);
+        pl h = get(l, r);
+        return h.first * M2 + h.second;
     }
 
-    return hash;
-  }
-
-  // Optimized: return substring hash [l, r] as pair (works if primes >= 2)
-  pair<ll,ll> substringHashPair(ll l, ll r)
-  {
-    ll h1, h2;
-
-    { // prime 1
-      ll val1 = hashValues[0][r];
-      ll val2 = (l > 0 ? hashValues[0][l - 1] : 0LL);
-      h1 = mulMod(subMod(val1, val2, hashPrimes[0]), inversePowersOfBase[0][l], hashPrimes[0]);
-    }
-    { // prime 2
-      ll val1 = hashValues[1][r];
-      ll val2 = (l > 0 ? hashValues[1][l - 1] : 0LL);
-      h2 = mulMod(subMod(val1, val2, hashPrimes[1]), inversePowersOfBase[1][l], hashPrimes[1]);
-    }
-
-    return {h1, h2};
-  }
+    pl full() const { return n ? get(0, n - 1) : pl{0, 0}; }
 };
 
-/********************* HASH HELPERS FOR UNORDERED_* *********************/
+/********************* HASHES FOR unordered_map / unordered_set *********************/
+// The main template already has customHash (for integer keys) and uml / usl.
+// These add safe hashing for pairs and vectors as keys.
+
+// Hash for pair<T1, T2> where both are integers. Example: unordered_set<pl, pairHash>
+struct pairHash
+{
+    template <class T1, class T2>
+    size_t operator()(const pair<T1, T2> &p) const
+    {
+        uint64_t a = customHash{}((uint64_t)p.first);
+        uint64_t b = customHash{}((uint64_t)p.second);
+        return a ^ (b + 0x9e3779b97f4a7c15 + (a << 6) + (a >> 2));   // Combine the two hashes
+    }
+};
+
+// Hash for vector<ll>. Example: unordered_map<vl, ll, vectorHash>
+struct vectorHash
+{
+    size_t operator()(const vl &v) const
+    {
+        uint64_t h = v.size();
+        for (auto &it : v)
+            h ^= customHash{}((uint64_t)it) + 0x9e3779b97f4a7c15 + (h << 6) + (h >> 2);
+        return h;
+    }
+};
+
+// Short names
+using uspl  = unordered_set<pl, pairHash>;        // unordered_set<pair<ll,ll>>
+using umpl  = unordered_map<pl, ll, pairHash>;    // unordered_map<pair<ll,ll>, ll>
+using usvl  = unordered_set<vl, vectorHash>;      // unordered_set<vector<ll>>
+using umvl  = unordered_map<vl, ll, vectorHash>;  // unordered_map<vector<ll>, ll>
 
 /*
- * Default C++ unordered_map/set are vulnerable to "hash hacks"
- * (worst-case O(n^2) if someone forces collisions).
+ * EXAMPLES (put inside letsGo):
  *
- * These helpers provide safe hashing for custom types:
- *   - custom_hash   : integers (64-bit safe)
- *   - pair_hash     : pair<T1,T2>
- *   - vector_hash   : vector<ll>
+ *   string str = "abacaba";
+ *   Hashing hs(str);
  *
- * Use them with unordered_map/unordered_set to avoid collisions.
+ *   // 1. Are two substrings equal?
+ *   if (hs.get(0, 2) == hs.get(4, 6)) yes; else no;      // YES
+ *
+ *   // 2. Number of distinct substrings of length 3
+ *   usl seen;                                            // uses ONE-ll keys
+ *   for (ll i = 0; i + 3 <= hs.n; i++) seen.insert(hs.key(i, i + 2));
+ *   out(seen.size());                                    // 4  ("aba", "bac", "aca", "cab")
+ *
+ *   // 3. Count how often each length-3 substring appears
+ *   uml freq;
+ *   for (ll i = 0; i + 3 <= hs.n; i++) freq[hs.key(i, i + 2)]++;
+ *
+ *   // 4. Is str[l..r] a palindrome? Hash the reversed string too.
+ *   //    str[l..r] reversed is rev[n-1-r .. n-1-l]
+ *   string rev(str.rbegin(), str.rend());
+ *   Hashing hr(rev);
+ *   ll n = str.size(), l = 0, r = 6;
+ *   if (hs.get(l, r) == hr.get(n - 1 - r, n - 1 - l)) yes; // YES ("abacaba")
  */
-
-// Universal integer hash (safe against collisions)
-struct custom_hash
-{
-  static uint64_t splitmix64(uint64_t x)
-  {
-    // A strong mixing function
-    x += 0x9e3779b97f4a7c15;
-    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9;
-    x = (x ^ (x >> 27)) * 0x94d049bb133111eb;
-    return x ^ (x >> 31);
-  }
-  size_t operator()(uint64_t x) const
-  {
-    static const uint64_t FIXED_RANDOM = chrono::steady_clock::now().time_since_epoch().count();
-    return splitmix64(x + FIXED_RANDOM);
-  }
-};
-
-// Hash for pair<T,U>
-struct pair_hash
-{
-  template<class T1, class T2>
-  size_t operator()(const pair<T1,T2>& p) const
-  {
-    auto h1 = custom_hash{}((uint64_t)p.first);
-    auto h2 = custom_hash{}((uint64_t)p.second);
-    return h1 ^ (h2 << 1LL);
-  }
-};
-
-// Hash for vector<ll>
-struct vector_hash
-{
-  size_t operator()(const vl &v) const
-  {
-    size_t h = 0;
-    for(auto &it : v)
-    {
-      // combine hashes like boost::hash_combine
-      h ^= custom_hash{}((uint64_t)it) + 0x9e3779b9 + (h << 6) + (h >> 2);
-    }
-    return h;
-  }
-};
-
-/******** Aliases for convenience ********/
-template<class T>
-using uset = unordered_set<T, custom_hash>;                // unordered_set<int>
-template<class K, class V>
-using umap = unordered_map<K, V, custom_hash>;             // unordered_map<int,int>
-
-using uset_pairll = unordered_set<pair<ll,ll>, pair_hash>; // unordered_set<pair<ll,ll>>
-using umap_pairll = unordered_map<pair<ll,ll>, ll, pair_hash>;
-
-using uset_vl = unordered_set<vl, vector_hash>;            // unordered_set<vector<ll>>
-using umap_vl_ll = unordered_map<vl, ll, vector_hash>;
-
-/****************************** DEMO FUNCTION ******************************/
-
-void letsGo()
-{
-  string str = "abacaba";
-  Hashing hs(str);
-
-  /*
-  // === Example 1: Get hash of substrings ===
-  auto h1 = hs.substringHashPair(0, 2); // "aba" from [0..2]
-  auto h2 = hs.substringHashPair(4, 6); // "aba" from [4..6]
-  if(h1 == h2) cout << "Substrings are equal\n";
-  else cout << "Different substrings\n";
-
-  // === Example 2: Using vector-hash version (supports any # of primes) ===
-  vl hv1 = hs.substringHashVec(0, 3); // hash of "abac"
-  vl hv2 = hs.substringHashVec(3, 7); // hash of "caba"
-  if(hv1 == hv2) cout << "Equal (unlikely)\n";
-
-  // === Example 3: Store substring hashes in unordered_set<pair<ll,ll>> ===
-  uset_pairll seen;
-  for(int i = 0; i + 2 < str.size(); i++)
-  {
-    seen.insert(hs.substringHashPair(i, i+2)); // all substrings of length 3
-  }
-  cout << "Unique substrings of length 3: " << seen.size() << nl;
-
-  // === Example 4: Store substring hashes in unordered_set<vl> ===
-  uset_vl seenVec;
-  for(int i = 0; i + 2 < str.size(); i++)
-  {
-    seenVec.insert(hs.substringHashVec(i, i+2));
-  }
-  cout << "Unique substrings of length 3 (vec): " << seenVec.size() << nl;
-
-  // === Example 5: unordered_map with pair<ll,ll> key ===
-  umap_pairll freq;
-  for(int i = 0; i + 2 < str.size(); i++)
-  {
-    freq[hs.substringHashPair(i, i+2)]++;
-  }
-  for(auto &it : freq)
-  {
-    cout << "hash: (" << it.first.first << "," << it.first.second 
-         << ") -> freq: " << it.second << nl;
-  }
-
-  // === Example 6: unordered_map with vector<ll> key ===
-  umap_vl_ll freqVec;
-  for(int i = 0; i + 2 < str.size(); i++)
-  {
-    freqVec[hs.substringHashVec(i, i+2)]++;
-  }
-  cout << "Stored " << freqVec.size() << " unique vector-hashes\n";
-  */
-}
