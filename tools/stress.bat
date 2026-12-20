@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  Stress tester (Windows Command Prompt)   - SHIV4M AN4ND
+REM  Stress tester (Windows Command Prompt)
 REM ============================================================
 REM  Finds an input where your solution gives a different answer
 REM  from a slow but surely-correct brute force.

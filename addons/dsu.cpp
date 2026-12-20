@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  DSU (Disjoint Set Union) Add-on for the CP Template   — SHIV4M AN4ND
+ *  DSU (Disjoint Set Union) Add-on for the CP Template
  * ============================================================
  *  WHAT IT IS
  *    Keeps track of groups (sets) of elements. It can:

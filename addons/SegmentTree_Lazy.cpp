@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  Lazy Segment Tree Add-on for the CP Template   — SHIV4M AN4ND
+ *  Lazy Segment Tree Add-on for the CP Template
  * ============================================================
  *  WHAT IT IS
  *    An array that supports BOTH of these in O(log n):

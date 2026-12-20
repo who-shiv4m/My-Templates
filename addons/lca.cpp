@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  LCA (Binary Lifting) Add-on for the CP Template   — SHIV4M AN4ND
+ *  LCA (Binary Lifting) Add-on for the CP Template
  * ============================================================
  *  WHAT IT IS
  *    For a tree, answers in O(log n):

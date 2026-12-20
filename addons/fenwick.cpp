@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  Fenwick Tree (BIT) Add-on for the CP Template   — SHIV4M AN4ND
+ *  Fenwick Tree (BIT) Add-on for the CP Template
  * ============================================================
  *  WHAT IT IS
  *    An array that supports, in O(log n):

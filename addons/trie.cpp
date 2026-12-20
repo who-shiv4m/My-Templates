@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  Trie Add-on for the CP Template   — SHIV4M AN4ND
+ *  Trie Add-on for the CP Template
  *  (String Trie + Binary/XOR Trie)
  * ============================================================
  *  WHAT IT IS

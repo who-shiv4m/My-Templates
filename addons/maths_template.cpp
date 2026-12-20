@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  Math Add-on for the CP Template   — SHIV4M AN4ND
+ *  Math Add-on for the CP Template
  *  (modular arithmetic, nCr, sieve, number theory, prime test)
  * ============================================================
  *  WHERE TO PUT IT

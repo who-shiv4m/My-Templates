@@ -1,6 +1,6 @@
 /*
  * ============================================================
- *  Graph Basics Add-on for the CP Template   — SHIV4M AN4ND
+ *  Graph Basics Add-on for the CP Template
  *  (BFS, DFS, Dijkstra, 0-1 BFS, topological sort, grid BFS)
  * ============================================================
  *  WHERE TO PUT IT

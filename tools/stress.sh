@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-#  Stress tester (Linux / macOS / Git Bash)   — SHIV4M AN4ND
+#  Stress tester (Linux / macOS / Git Bash)
 # ============================================================
 #  Finds an input where your solution gives a different answer
 #  from a slow but surely-correct brute force.
